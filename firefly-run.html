@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Firefly Run</title>
+<meta name="claude:search" content="A small side-scrolling platformer game. Run and jump through a dusk landscape, collect fireflies, stomp beetles and reach the lantern. Plays with a keyboard or touch buttons.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{box-sizing:border-box;--bg:#eef0fb;--ink:#1d1b3a;--btn:#d9dcf5;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#14132b;--ink:#eef0fb;--btn:#2b2955;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#14132b;--ink:#eef0fb;--btn:#2b2955;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif;text-align:center}
+main{max-width:800px;margin:auto;padding:12px}
+h1{margin:4px 0 8px;font-size:1.6rem}
+canvas{width:100%;display:block;border-radius:8px}
+.pad{display:flex;gap:8px;margin-top:10px}
+button{flex:1;padding:18px 0;border:0;border-radius:8px;background:var(--btn);color:var(--ink);font:600 1rem system-ui,sans-serif;touch-action:none;user-select:none;-webkit-user-select:none}
+</style>
+</head>
+<body>
+<main>
+<h1>Firefly Run</h1>
+<canvas id="c" width="640" height="360" aria-label="Game screen"></canvas>
+<div class="pad"><button data-k="l">Left</button><button data-k="r">Right</button><button data-k="j">Jump</button></div>
+<p>Arrow keys or A/D to move, Space to jump, R to restart. Stomp beetles from above and reach the lantern.</p>
+</main>
+<script>
+const x=document.getElementById('c').getContext('2d'),keys={};
+const END=3200;
+const box=(a,b,w,h)=>({x:a,y:b,w,h});
+const solids=[[0,520],[600,420],[1110,500],[1710,360],[2160,1040]].map(([a,w])=>box(a,296,w,64))
+ .concat([[250,215],[730,220],[870,150],[1300,215],[1600,180],[1900,210],[2400,220],[2540,150]].map(([a,b])=>box(a,b,96,20)));
+let p,flies,bugs,cam,score,lives,state;
+function spawn(){p=Object.assign(box(40,240,22,30),{vx:0,vy:0,on:false});cam=0}
+function reset(){
+  score=0;lives=3;state='play';spawn();
+  flies=[200,298,570,778,918,1200,1348,1648,1948,2100,2448,2588,2850].map((a,i)=>({x:a,y:[255,180,200,185,115,255,180,145,175,200,185,115,255][i]}));
+  bugs=[[400,300,500],[800,640,990],[1400,1150,1580],[1850,1730,2040],[2300,2180,2500],[2800,2600,3000]].map(([a,lo,hi])=>Object.assign(box(a,276,28,20),{lo,hi,v:1.2}));
+}
+const hit=(a,b)=>a.x<b.x+b.w&&a.x+a.w>b.x&&a.y<b.y+b.h&&a.y+a.h>b.y;
+function hurt(){if(--lives<=0)state='lose';else spawn()}
+function update(){
+  if(state!=='play')return;
+  p.vx=((keys.r?1:0)-(keys.l?1:0))*3.6;
+  if(keys.j&&p.on){p.vy=-11;p.on=false}
+  p.vy=Math.min(p.vy+.55,12);
+  p.x=Math.max(0,p.x+p.vx);
+  for(const s of solids)if(hit(p,s))p.x=p.vx>0?s.x-p.w:s.x+s.w;
+  p.y+=p.vy;p.on=false;
+  for(const s of solids)if(hit(p,s)){
+    if(p.vy>0){p.y=s.y-p.h;p.on=true}else p.y=s.y+s.h;
+    p.vy=0;
+  }
+  if(p.y>360)return hurt();
+  flies=flies.filter(f=>{const got=hit(p,box(f.x-8,f.y-8,16,16));if(got)score++;return !got});
+  for(const b of bugs){
+    b.x+=b.v;if(b.x<b.lo||b.x>b.hi)b.v*=-1;
+    if(!b.dead&&hit(p,b)){
+      if(p.vy>0&&p.y+p.h-b.y<16){b.dead=true;p.vy=-8}else return hurt();
+    }
+  }
+  if(p.x>END-90)state='win';
+  cam=Math.max(0,Math.min(END-640,p.x-260));
+}
+const rect=(c,a,b,w,h)=>{x.fillStyle=c;x.fillRect(a,b,w,h)};
+const dot=(c,a,b,r)=>{x.fillStyle=c;x.beginPath();x.arc(a,b,r,0,7);x.fill()};
+function draw(t){
+  rect('#2b2a63',0,0,640,360);dot('#f6f1c7',540,70,30);
+  for(let i=0;i<9;i++)dot('#3b3a7a',i*140-(cam*.3)%140,340,110);
+  x.save();x.translate(-Math.round(cam),0);
+  for(const s of solids){rect('#4a3455',s.x,s.y,s.w,s.h);rect('#5fd1a5',s.x,s.y,s.w,7)}
+  for(const f of flies){const y=f.y+Math.sin(t/250+f.x)*3;dot('#ffe45c55',f.x,y,11);dot('#ffe45c',f.x,y,4)}
+  for(const b of bugs)if(!b.dead){dot('#ff6b6b',b.x+14,b.y+10,12);rect('#1d1b3a',b.x+13,b.y-2,2,20);dot('#1d1b3a',b.x+(b.v>0?26:2),b.y+9,6)}
+  rect('#c9a56b',END-60,176,8,120);dot('#ffb84766',END-56,164,32);dot('#ffb847',END-56,164,16);
+  rect('#7ee0ff',p.x,p.y+10,22,20);dot('#ffd9b3',p.x+11,p.y+8,10);
+  rect('#ff8fc7',p.x-1,p.y-3,24,7);dot('#1d1b3a',p.x+(p.vx<0?6:16),p.y+8,2);
+  x.restore();
+  x.fillStyle='#fff';x.font='600 18px system-ui';x.textAlign='left';
+  x.fillText('Fireflies '+score+'   Lives '+lives,14,28);
+  if(state!=='play'){
+    rect('#14132bcc',0,0,640,360);x.fillStyle='#fff';x.textAlign='center';x.font='700 32px system-ui';
+    x.fillText(state==='win'?'You lit the lantern!':'Game over',320,170);
+    x.font='18px system-ui';x.fillText('Press R or Jump to play again',320,210);
+  }
+}
+const map={ArrowLeft:'l',KeyA:'l',ArrowRight:'r',KeyD:'r',Space:'j',ArrowUp:'j',KeyW:'j'};
+function press(k,v){keys[k]=v;if(v&&k==='j'&&state!=='play')reset()}
+addEventListener('keydown',e=>{if(e.code==='KeyR')reset();if(map[e.code]){e.preventDefault();if(!e.repeat)press(map[e.code],true)}});
+addEventListener('keyup',e=>{if(map[e.code])press(map[e.code],false)});
+addEventListener('blur',()=>{for(const k in keys)keys[k]=false});
+for(const b of document.querySelectorAll('button')){
+  b.onpointerdown=()=>press(b.dataset.k,true);
+  b.onpointerup=b.onpointerleave=b.onpointercancel=()=>press(b.dataset.k,false);
+}
+let last=performance.now(),acc=0;
+function loop(t){
+  acc+=Math.min(t-last,100);last=t;
+  while(acc>=16.67){update();acc-=16.67}
+  draw(t);requestAnimationFrame(loop);
+}
+reset();requestAnimationFrame(loop);
+</script>
+</body>
+</html>
