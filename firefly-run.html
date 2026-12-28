@@ -31,7 +31,20 @@ const END=3200;
 const box=(a,b,w,h)=>({x:a,y:b,w,h});
 const solids=[[0,520],[600,420],[1110,500],[1710,360],[2160,1040]].map(([a,w])=>box(a,296,w,64))
  .concat([[250,215],[730,220],[870,150],[1300,215],[1600,180],[1900,210],[2400,220],[2540,150]].map(([a,b])=>box(a,b,96,20)));
-let p,flies,bugs,cam,score,lives,state;
+let p,flies,bugs,cam,score,lives,state,ac;
+function beep(from,to,dur,type='square'){
+  if(!ac)return;
+  const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime;
+  o.type=type;o.frequency.setValueAtTime(from,t);o.frequency.exponentialRampToValueAtTime(to,t+dur);
+  g.gain.setValueAtTime(.12,t);g.gain.exponentialRampToValueAtTime(.001,t+dur);
+  o.connect(g).connect(ac.destination);o.start(t);o.stop(t+dur);
+}
+function wake(){
+  const A=window.AudioContext||window.webkitAudioContext;
+  if(!ac&&A)ac=new A();
+  if(ac&&ac.state==='suspended')ac.resume();
+}
+addEventListener('keydown',wake);addEventListener('pointerdown',wake);addEventListener('pointerup',wake);
 function spawn(){p=Object.assign(box(40,240,22,30),{vx:0,vy:0,on:false});cam=0}
 function reset(){
   score=0;lives=3;state='play';spawn();
@@ -39,11 +52,11 @@ function reset(){
   bugs=[[400,300,500],[800,640,990],[1400,1150,1580],[1850,1730,2040],[2300,2180,2500],[2800,2600,3000]].map(([a,lo,hi])=>Object.assign(box(a,276,28,20),{lo,hi,v:1.2}));
 }
 const hit=(a,b)=>a.x<b.x+b.w&&a.x+a.w>b.x&&a.y<b.y+b.h&&a.y+a.h>b.y;
-function hurt(){if(--lives<=0)state='lose';else spawn()}
+function hurt(){beep(300,60,.4,'sawtooth');if(--lives<=0)state='lose';else spawn()}
 function update(){
   if(state!=='play')return;
   p.vx=((keys.r?1:0)-(keys.l?1:0))*3.6;
-  if(keys.j&&p.on){p.vy=-11;p.on=false}
+  if(keys.j&&p.on){p.vy=-11;p.on=false;beep(280,620,.15)}
   p.vy=Math.min(p.vy+.55,12);
   p.x=Math.max(0,p.x+p.vx);
   for(const s of solids)if(hit(p,s))p.x=p.vx>0?s.x-p.w:s.x+s.w;
@@ -53,14 +66,14 @@ function update(){
     p.vy=0;
   }
   if(p.y>360)return hurt();
-  flies=flies.filter(f=>{const got=hit(p,box(f.x-8,f.y-8,16,16));if(got)score++;return !got});
+  flies=flies.filter(f=>{const got=hit(p,box(f.x-8,f.y-8,16,16));if(got){score++;beep(900,1500,.12,'sine')}return !got});
   for(const b of bugs){
     b.x+=b.v;if(b.x<b.lo||b.x>b.hi)b.v*=-1;
     if(!b.dead&&hit(p,b)){
-      if(p.vy>0&&p.y+p.h-b.y<16){b.dead=true;p.vy=-8}else return hurt();
+      if(p.vy>0&&p.y+p.h-b.y<16){b.dead=true;p.vy=-8;beep(200,80,.15)}else return hurt();
     }
   }
-  if(p.x>END-90)state='win';
+  if(p.x>END-90){state='win';beep(400,1200,.7,'triangle')}
   cam=Math.max(0,Math.min(END-640,p.x-260));
 }
 const rect=(c,a,b,w,h)=>{x.fillStyle=c;x.fillRect(a,b,w,h)};
